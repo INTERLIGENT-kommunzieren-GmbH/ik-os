@@ -18,7 +18,7 @@ dnf5 install -y qemu-system-x86-core edk2-ovmf virtiofsd
 ### Install Claude Desktop (official Anthropic build, always newest)
 # Anthropic publishes Claude Desktop for Linux only as a .deb — there is no
 # official RPM or Flatpak — so we unpack their published package into the image.
-# Trust chain: committed key fingerprint -> signed InRelease -> Packages index
+# Trust chain: committed key fingerprint -> signed (In)Release -> Packages index
 # checksum -> .deb checksum. Nothing here trusts plain HTTPS alone.
 CLAUDE_REPO="https://downloads.claude.ai/claude-desktop/apt/stable"
 CLAUDE_KEY_FPR="31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
@@ -34,9 +34,18 @@ gpg --show-keys --with-colons --fingerprint /ctx/certs/claude-desktop-archive-ke
     grep -q "^fpr:::::::::${CLAUDE_KEY_FPR}:"
 gpg --dearmor -o "$CLAUDE_WORK/key.gpg" /ctx/certs/claude-desktop-archive-keyring.asc
 
-# 2. Signed repository index.
-curl -fsSL -o "$CLAUDE_WORK/InRelease" "$CLAUDE_REPO/dists/stable/InRelease"
-gpgv --keyring "$CLAUDE_WORK/key.gpg" "$CLAUDE_WORK/InRelease"
+# 2. Signed repository index. Like apt: prefer the inline-signed InRelease and
+#    fall back to Release + detached Release.gpg (the repo dropped InRelease
+#    in Dec 2026). Either way $CLAUDE_WORK/InRelease ends up holding only
+#    verified content.
+if curl -fsSL -o "$CLAUDE_WORK/InRelease" "$CLAUDE_REPO/dists/stable/InRelease"; then
+    gpgv --keyring "$CLAUDE_WORK/key.gpg" "$CLAUDE_WORK/InRelease"
+else
+    curl -fsSL -o "$CLAUDE_WORK/Release" "$CLAUDE_REPO/dists/stable/Release"
+    curl -fsSL -o "$CLAUDE_WORK/Release.gpg" "$CLAUDE_REPO/dists/stable/Release.gpg"
+    gpgv --keyring "$CLAUDE_WORK/key.gpg" "$CLAUDE_WORK/Release.gpg" "$CLAUDE_WORK/Release"
+    mv "$CLAUDE_WORK/Release" "$CLAUDE_WORK/InRelease"
+fi
 
 # 3. Package list, checked against the signed index. The /^[^[:space:]]/ reset
 #    keeps the match inside the SHA256 block; SHA512 lists the same filename.
