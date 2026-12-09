@@ -36,9 +36,7 @@ concurrency:
 jobs:
   build:
     name: Build disk images
-    # ubuntu-26.04 denies the mounts osbuild needs inside bootc-image-builder
-    # ("mount: /run/osbuild/...: permission denied"); stay on 24.04 until that works.
-    runs-on: ${{ inputs.platform == 'amd64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ inputs.platform == 'amd64' && 'ubuntu-26.04' || 'ubuntu-26.04-arm' }}
     strategy:
       fail-fast: false
       matrix:
@@ -78,6 +76,28 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Keep bwrap children in the parent AppArmor profile
+        # Ubuntu 26.04's bwrap-userns-restrict AppArmor profile attaches to
+        # /usr/bin/bwrap by path, also inside the privileged builder container,
+        # and drops every capability from what bwrap starts. osbuild runs its
+        # stages under bwrap, so it can't chown or mount ("mount:
+        # /run/osbuild/...: permission denied"). This is the override the bootc
+        # project uses on its own runners (bootc-dev/actions#55), through the
+        # profile's local include: AppArmor and both profiles stay loaded.
+        # No-op where the profile isn't enforced.
+        run: |
+          if sudo test -r /etc/apparmor.d/bwrap-userns-restrict &&
+             sudo test -r /sys/kernel/security/apparmor/profiles &&
+             sudo grep -qx 'bwrap (enforce)' /sys/kernel/security/apparmor/profiles; then
+            printf '%s\n' 'priority=100 allow file rwlkm /**,' 'priority=100 allow ix /**,' \
+              | sudo tee /etc/apparmor.d/local/bwrap-userns-restrict >/dev/null
+            sudo apparmor_parser -Q /etc/apparmor.d/bwrap-userns-restrict
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+            echo "bwrap AppArmor override installed"
+          else
+            echo "bwrap-userns-restrict not enforced on this runner, nothing to do"
+          fi
 
       - name: Build disk images
         id: build
