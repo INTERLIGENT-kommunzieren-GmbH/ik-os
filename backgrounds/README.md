@@ -19,7 +19,7 @@ default, update `DEFAULT_BG`. Display names are derived from the filename:
 `ik-winter-forest.jpg` becomes "Winter Forest". Keep the `ik-` prefix.
 
 Target 2560x1440 or larger; the current set is all 2560x1440 and adds about
-37 MB to the image.
+46 MB to the image.
 
 ## How the default is applied
 
