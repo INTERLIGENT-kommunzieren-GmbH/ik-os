@@ -34,13 +34,17 @@ gpg --show-keys --with-colons --fingerprint /ctx/certs/claude-desktop-archive-ke
     grep -q "^fpr:::::::::${CLAUDE_KEY_FPR}:"
 gpg --dearmor -o "$CLAUDE_WORK/key.gpg" /ctx/certs/claude-desktop-archive-keyring.asc
 
-# 2. Signed repository index. Like apt: prefer the inline-signed InRelease and
-#    fall back to Release + detached Release.gpg (the repo dropped InRelease
-#    in Dec 2026). Either way $CLAUDE_WORK/InRelease ends up holding only
-#    verified content.
-if curl -fsSL -o "$CLAUDE_WORK/InRelease" "$CLAUDE_REPO/dists/stable/InRelease"; then
-    gpgv --keyring "$CLAUDE_WORK/key.gpg" "$CLAUDE_WORK/InRelease"
+# 2. Signed repository index. Prefer the inline-signed InRelease and fall back
+#    to Release + detached Release.gpg when InRelease is missing (dropped in
+#    early Dec 2026) or fails to verify (republished on 2026-12-21 with a BAD
+#    inline signature while Release.gpg stayed good). Both paths demand a
+#    good signature from the pinned key, so either way $CLAUDE_WORK/InRelease
+#    ends up holding only verified content.
+if curl -fsSL -o "$CLAUDE_WORK/InRelease" "$CLAUDE_REPO/dists/stable/InRelease" &&
+    gpgv --keyring "$CLAUDE_WORK/key.gpg" "$CLAUDE_WORK/InRelease"; then
+    echo "Claude Desktop repo: InRelease verified"
 else
+    echo "Claude Desktop repo: InRelease missing or unverifiable, using Release.gpg"
     curl -fsSL -o "$CLAUDE_WORK/Release" "$CLAUDE_REPO/dists/stable/Release"
     curl -fsSL -o "$CLAUDE_WORK/Release.gpg" "$CLAUDE_REPO/dists/stable/Release.gpg"
     gpgv --keyring "$CLAUDE_WORK/key.gpg" "$CLAUDE_WORK/Release.gpg" "$CLAUDE_WORK/Release"
