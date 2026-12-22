@@ -756,6 +756,9 @@ echo "Interligent Teams video backgrounds installation completed"
 install -D -m 0644 -t /usr/share/ik-os/horizon \
     /ctx/system_files/usr/share/ik-os/horizon/com.omnissa.HorizonClient.yml \
     /ctx/system_files/usr/share/ik-os/horizon/OMNISSA-PACKAGING-GPG-RSA-KEY.pub
+# Desktops ignore an icon in a size directory the hicolor theme doesn't list.
+horizon_icon_dir=$(grep -oE 'hicolor/[^/]+/apps' /usr/share/ik-os/horizon/com.omnissa.HorizonClient.yml)
+grep -qE "[=,]${horizon_icon_dir#hicolor/}(,|\$)" /usr/share/icons/hicolor/index.theme
 install -D -m 0755 /ctx/system_files/usr/libexec/ik-os/install-horizon \
     /usr/libexec/ik-os/install-horizon
 install -D -m 0644 /ctx/system_files/usr/share/ublue-os/just/60-custom.just \
