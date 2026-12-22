@@ -748,6 +748,19 @@ fi
 
 echo "Interligent Teams video backgrounds installation completed"
 
+### Omnissa Horizon Client (ujust install-horizon)
+# The client is proprietary and we have no right to redistribute it, so the image only
+# ships the Flatpak manifest, Omnissa's public signing key and an installer.
+# Each machine downloads the signed RPM from Omnissa and builds the Flatpak
+# itself. Bluefin's ujust imports 60-custom.just when it exists.
+install -D -m 0644 -t /usr/share/ik-os/horizon \
+    /ctx/system_files/usr/share/ik-os/horizon/com.omnissa.HorizonClient.yml \
+    /ctx/system_files/usr/share/ik-os/horizon/OMNISSA-PACKAGING-GPG-RSA-KEY.pub
+install -D -m 0755 /ctx/system_files/usr/libexec/ik-os/install-horizon \
+    /usr/libexec/ik-os/install-horizon
+install -D -m 0644 /ctx/system_files/usr/share/ublue-os/just/60-custom.just \
+    /usr/share/ublue-os/just/60-custom.just
+
 ### Fedora repo configs for the ISO builder
 # Fedora 45 moved the distro repo files from /etc/yum.repos.d to
 # /usr/share/dnf5/repos.d, but bootc-image-builder's anaconda-iso type still

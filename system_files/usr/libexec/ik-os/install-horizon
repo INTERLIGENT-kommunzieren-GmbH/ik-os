@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Build and install Omnissa Horizon Client as a user Flatpak (ujust install-horizon).
+#
+# The client is proprietary and we have no right to redistribute it, so the image ships
+# only the manifest and Omnissa's public signing key; each machine downloads the
+# RPM straight from Omnissa, checks its signature and builds the Flatpak itself.
+#
+# Omnissa publishes no "latest" link and its download portal refuses automated
+# access, so the version is in the URL below: bump it for each new release.
+set -ouex pipefail
+
+HORIZON_URL="https://download3.omnissa.com/software/CART27FQ3_LIN64_RPMPKG_2609/Omnissa-Horizon-Client-2609-8.20.0-39006907675.x64.rpm"
+KEY_FPR="47d9654fbad26ec7d68f183bf5a998023cf8e11a"
+SRC="/usr/share/ik-os/horizon"
+APP_ID="com.omnissa.HorizonClient"
+
+WORK="${XDG_CACHE_HOME:-$HOME/.cache}/ik-os/horizon"
+rm -rf "$WORK"
+mkdir -p "$WORK"
+trap 'rm -rf "$WORK"' EXIT
+cp "$SRC/$APP_ID.yml" "$SRC/OMNISSA-PACKAGING-GPG-RSA-KEY.pub" "$WORK/"
+
+# 1. The shipped key must be Omnissa's packaging key.
+GNUPGHOME="$WORK/gnupg"
+export GNUPGHOME
+mkdir -m 700 "$GNUPGHOME"
+gpg --show-keys --with-colons "$WORK/OMNISSA-PACKAGING-GPG-RSA-KEY.pub" |
+    grep -qi "^fpr:::::::::${KEY_FPR}:"
+
+# 2. Download the RPM and require a valid signature from that key. A throwaway
+#    rpmdb keeps the system keyring untouched.
+curl -fL --progress-bar -o "$WORK/horizon.rpm" "$HORIZON_URL"
+RPMDB="$WORK/rpmdb"
+mkdir "$RPMDB"
+rpmkeys --define "_keyring rpmdb" --dbpath "$RPMDB" --import "$WORK/OMNISSA-PACKAGING-GPG-RSA-KEY.pub"
+rpmkeys --define "_keyring rpmdb" --dbpath "$RPMDB" -Kv "$WORK/horizon.rpm" |
+    grep -qi "key fingerprint: ${KEY_FPR}: OK"
+
+# 3. Build and install for this user; the GNOME SDK comes from Flathub if missing.
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+cd "$WORK"
+flatpak-builder --user --install --force-clean --install-deps-from=flathub \
+    --state-dir="$WORK/.flatpak-builder" "$WORK/build-dir" "$WORK/$APP_ID.yml"
+
+echo "Omnissa Horizon Client installed: flatpak run $APP_ID"
