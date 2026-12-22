@@ -7,12 +7,30 @@
 #
 # Omnissa publishes no "latest" link and its download portal refuses automated
 # access, so the version is in the URL below: bump it for each new release.
+#
+# Updates: the locally built app has no remote, so `flatpak update` never sees a
+# new version. ik-horizon-update.service runs this script with --if-outdated at
+# login instead. That rebuilds only an app that is already installed, and only
+# if the RPM URL or the manifest in the image changed since it was built.
 set -ouex pipefail
 
 HORIZON_URL="https://download3.omnissa.com/software/CART27FQ3_LIN64_RPMPKG_2609/Omnissa-Horizon-Client-2609-8.20.0-39006907675.x64.rpm"
 KEY_FPR="47d9654fbad26ec7d68f183bf5a998023cf8e11a"
 SRC="/usr/share/ik-os/horizon"
 APP_ID="com.omnissa.HorizonClient"
+
+# What this image would build, and what this user last built.
+WANTED="${HORIZON_URL} $(sha256sum <"$SRC/$APP_ID.yml")"
+STAMP="${XDG_DATA_HOME:-$HOME/.local/share}/ik-os/horizon.built"
+if [[ "${1:-}" == --if-outdated ]]; then
+    flatpak info --user "$APP_ID" >/dev/null 2>&1 || exit 0
+    [[ "$(cat "$STAMP" 2>/dev/null)" != "$WANTED" ]] || exit 0
+fi
+
+# The login service and a manual run must not share the work directory.
+mkdir -p "$(dirname "$STAMP")"
+exec 9>"$STAMP.lock"
+flock -n 9 || { echo "Horizon Client is already being installed" >&2; exit 1; }
 
 WORK="${XDG_CACHE_HOME:-$HOME/.cache}/ik-os/horizon"
 rm -rf "$WORK"
@@ -24,8 +42,8 @@ cp "$SRC/$APP_ID.yml" "$SRC/OMNISSA-PACKAGING-GPG-RSA-KEY.pub" "$WORK/"
 GNUPGHOME="$WORK/gnupg"
 export GNUPGHOME
 mkdir -m 700 "$GNUPGHOME"
-gpg --show-keys --with-colons "$WORK/OMNISSA-PACKAGING-GPG-RSA-KEY.pub" |
-    grep -qi "^fpr:::::::::${KEY_FPR}:"
+KEY_INFO=$(gpg --show-keys --with-colons "$WORK/OMNISSA-PACKAGING-GPG-RSA-KEY.pub")
+grep -qi "^fpr:::::::::${KEY_FPR}:" <<<"$KEY_INFO"
 
 # 2. Download the RPM and require a valid signature from that key. A throwaway
 #    rpmdb keeps the system keyring untouched.
@@ -33,8 +51,8 @@ curl -fL --progress-bar -o "$WORK/horizon.rpm" "$HORIZON_URL"
 RPMDB="$WORK/rpmdb"
 mkdir "$RPMDB"
 rpmkeys --define "_keyring rpmdb" --dbpath "$RPMDB" --import "$WORK/OMNISSA-PACKAGING-GPG-RSA-KEY.pub"
-rpmkeys --define "_keyring rpmdb" --dbpath "$RPMDB" -Kv "$WORK/horizon.rpm" |
-    grep -qi "key fingerprint: ${KEY_FPR}: OK"
+SIG_INFO=$(rpmkeys --define "_keyring rpmdb" --dbpath "$RPMDB" -Kv "$WORK/horizon.rpm")
+grep -qi "key fingerprint: ${KEY_FPR}: OK" <<<"$SIG_INFO"
 
 # 3. Build and install for this user; the GNOME SDK comes from Flathub if missing.
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -42,4 +60,5 @@ cd "$WORK"
 flatpak-builder --user --install --force-clean --install-deps-from=flathub \
     --state-dir="$WORK/.flatpak-builder" "$WORK/build-dir" "$WORK/$APP_ID.yml"
 
+echo "$WANTED" >"$STAMP"
 echo "Omnissa Horizon Client installed: flatpak run $APP_ID"

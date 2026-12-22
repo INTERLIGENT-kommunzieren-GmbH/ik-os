@@ -760,6 +760,14 @@ install -D -m 0755 /ctx/system_files/usr/libexec/ik-os/install-horizon \
     /usr/libexec/ik-os/install-horizon
 install -D -m 0644 /ctx/system_files/usr/share/ublue-os/just/60-custom.just \
     /usr/share/ublue-os/just/60-custom.just
+# The app has no remote to update from; this rebuilds it at login when the image
+# brings a new version. It does nothing for users who never installed it.
+install -D -m 0644 /ctx/system_files/usr/lib/systemd/user/ik-horizon-update.service \
+    /usr/lib/systemd/user/ik-horizon-update.service
+mkdir -p /usr/lib/systemd/user/default.target.wants
+ln -sf ../ik-horizon-update.service \
+    /usr/lib/systemd/user/default.target.wants/ik-horizon-update.service
+XDG_RUNTIME_DIR=/tmp systemd-analyze --user verify /usr/lib/systemd/user/ik-horizon-update.service
 
 ### Fedora repo configs for the ISO builder
 # Fedora 45 moved the distro repo files from /etc/yum.repos.d to
