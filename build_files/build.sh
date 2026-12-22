@@ -772,6 +772,27 @@ ln -sf ../ik-horizon-update.service \
     /usr/lib/systemd/user/default.target.wants/ik-horizon-update.service
 XDG_RUNTIME_DIR=/tmp systemd-analyze --user verify /usr/lib/systemd/user/ik-horizon-update.service
 
+### Lansweeper LsAgent (ujust install-lansweeper)
+# Proprietary like Horizon, and it writes next to its own binaries, so each
+# machine downloads it into /opt. The image ships the installer and a timer that
+# updates an installed agent when the image brings a new version.
+for tool in curl flock ip; do
+    command -v "$tool" >/dev/null || { echo "LsAgent needs ${tool}" >&2; exit 1; }
+done
+# The agent is a self-contained .NET build; it loads these at run time.
+for lib in libssl libgssapi_krb5 libstdc++; do
+    grep -qF "${lib}.so" <<<"$(ldconfig -p)" || { echo "LsAgent needs ${lib}" >&2; exit 1; }
+done
+install -D -m 0755 /ctx/system_files/usr/libexec/ik-os/install-lansweeper \
+    /usr/libexec/ik-os/install-lansweeper
+install -m 0644 /ctx/system_files/usr/lib/systemd/system/ik-lansweeper-update.{service,timer} \
+    /usr/lib/systemd/system/
+mkdir -p /usr/lib/systemd/system/timers.target.wants
+ln -sf ../ik-lansweeper-update.timer \
+    /usr/lib/systemd/system/timers.target.wants/ik-lansweeper-update.timer
+systemd-analyze verify /usr/lib/systemd/system/ik-lansweeper-update.{service,timer}
+grep -q "libexec/ik-os/install-lansweeper" <<<"$(ujust --show install-lansweeper)"
+
 ### Fedora repo configs for the ISO builder
 # Fedora 45 moved the distro repo files from /etc/yum.repos.d to
 # /usr/share/dnf5/repos.d, but bootc-image-builder's anaconda-iso type still

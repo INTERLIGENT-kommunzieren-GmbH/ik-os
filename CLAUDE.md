@@ -9,6 +9,7 @@ Custom Fedora-based OS image for Interligent Kommunizieren GmbH, built on Univer
     - **`build.sh`**: The main execution script during build. It handles package installation, CA trust integration, VPN configuration, and system branding.
     - **`certs/`**: VPN and TLS certificates.
 - **`./system_files/`**: Static configuration files (e.g., systemd units, presets, tmpfiles) that are layered into the image.
+    - **`usr/libexec/ik-os/install-lansweeper`**: `ujust install-lansweeper` downloads Lansweeper's LsAgent into `/opt` and points it at our own Lansweeper server; `ujust remove-lansweeper` removes it. Never bake it into the image, which is public. Not the newer IT Agent: that one needs a Lansweeper cloud site. A version bump changes the version and SHA-256 together (steps in the script); `ik-lansweeper-update.timer` then updates machines that have it installed.
 - **`./flatpaks/`**: Manifests for Flatpaks to be installed post-deployment using `ujust install-system-flatpaks`.
 - **`./logos/`**: Branding assets for GDM and Plymouth watermarks.
 - **`./teams-backgrounds/`**: Company Microsoft Teams video backgrounds, served by `ik-teams-backgrounds.service` in place of the Microsoft assets named in `slots.txt`.
