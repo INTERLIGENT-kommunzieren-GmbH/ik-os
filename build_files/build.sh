@@ -793,6 +793,25 @@ ln -sf ../ik-lansweeper-update.timer \
 systemd-analyze verify /usr/lib/systemd/system/ik-lansweeper-update.{service,timer}
 grep -q "libexec/ik-os/install-lansweeper" <<<"$(ujust --show install-lansweeper)"
 
+# LsAgent reads the RPM database, which doesn't know the apps unpacked by hand
+# above. Record them for an rpm wrapper that only the agent has in its PATH.
+{
+    built=$(date +%s)
+    printf '%s\t%s\t%s\t%s\n' \
+        claude-desktop "$CLAUDE_VERSION" "$built" "Claude Desktop" \
+        sidra "$SIDRA_TAG" "$built" "Apple Music desktop client" \
+        teams-for-linux "${TFL_TAG#v}" "$built" "Unofficial Microsoft Teams client"
+} >/usr/share/ik-os/unpackaged-apps
+install -D -m 0755 /ctx/system_files/usr/libexec/ik-os/lansweeper/rpm \
+    /usr/libexec/ik-os/lansweeper/rpm
+install -D -m 0644 /ctx/system_files/usr/lib/systemd/system/ls-agent.service.d/ik-software.conf \
+    /usr/lib/systemd/system/ls-agent.service.d/ik-software.conf
+software="$(/usr/libexec/ik-os/lansweeper/rpm -qa --qf '%{NAME}\n%{VERSION}\n<LS_DELIM>\n')"
+for app in bash claude-desktop sidra teams-for-linux; do
+    grep -A1 -Fx "$app" <<<"$software" | grep -q '[0-9]' ||
+        { echo "${app} is missing from the Lansweeper software list" >&2; exit 1; }
+done
+
 ### Fedora repo configs for the ISO builder
 # Fedora 45 moved the distro repo files from /etc/yum.repos.d to
 # /usr/share/dnf5/repos.d, but bootc-image-builder's anaconda-iso type still

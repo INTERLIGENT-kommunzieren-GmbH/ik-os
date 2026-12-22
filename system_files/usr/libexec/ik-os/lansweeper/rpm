@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# rpm for Lansweeper's LsAgent. NOT the real rpm, which is /usr/bin/rpm.
+#
+# LsAgent lists software with one `rpm -qa` query (and `flatpak list`, which as
+# root shows only system-wide apps). That misses the apps build.sh unpacks by
+# hand, per-user Flatpaks such as Horizon, and Homebrew. This adds them to the
+# end of the real answer. Only the agent sees it, through PATH in
+# ls-agent.service.d/ik-software.conf; any other call goes straight to rpm.
+#
+# Don't replace this with a dpkg-query like ik-os-next has: when dpkg-query
+# answers, the agent never asks rpm and every RPM package is lost.
+#
+# The agent runs:
+#   rpm -qa --qf "%{NAME}\n%{VERSION}\n%{RELEASE}\n%{ARCH}\n%{INSTALLTIME:date}\n%{SUMMARY}\n%{INSTALLTIME}\n<LS_DELIM>\n"
+set -uo pipefail
+shopt -s nullglob
+
+RPM=/usr/bin/rpm
+[[ "${1:-}" == -qa && "$*" == *"<LS_DELIM>"* ]] || exec "$RPM" "$@"
+
+"$RPM" "$@"
+status=$?
+
+ARCH=$(uname -m)
+declare -A seen
+row() { # name version source installtime summary
+    local field fields=()
+    [[ -n "$1" && -z "${seen["$1|$2|$3"]:-}" ]] || return 0
+    seen["$1|$2|$3"]=1
+    for field in "$1" "${2:-unknown}" "$3" "$ARCH" \
+        "$(LC_ALL=C date -d "@$4" '+%a %b %e %H:%M:%S %Y')" "$5" "$4"; do
+        fields+=("${field//$'\n'/ }")
+    done
+    printf '%s\n' "${fields[@]}" "<LS_DELIM>"
+}
+
+# Written by build.sh: name, version, build time, summary.
+while IFS=$'\t' read -r name version built summary; do
+    row "$name" "$version" image "$built" "$summary"
+done </usr/share/ik-os/unpackaged-apps
+
+# Read each user's Flatpaks as that user.
+while IFS=: read -r user _ uid _ _ home _; do
+    apps="$home/.local/share/flatpak/app"
+    if ((uid >= 1000 && uid < 60000)) && [[ -d "$apps" ]]; then
+        # The version comes last because it can be empty, and read would then
+        # shift the fields after it.
+        while IFS=$'\t' read -r id name version; do
+            row "$name" "$version" flatpak "$(stat -c %Y "$apps/$id" || echo 0)" "Flatpak $id"
+        done < <(timeout 30 runuser -u "$user" -- env -u XDG_DATA_HOME HOME="$home" \
+            flatpak list --user --app --columns=application,name,version </dev/null)
+    fi
+done < <(getent passwd)
+
+for dir in /home/linuxbrew/.linuxbrew/{Cellar,Caskroom}/*/[!.]*/; do
+    dir="${dir%/}"
+    name="${dir%/*}"
+    row "${name##*/}" "${dir##*/}" homebrew "$(stat -c %Y "$dir")" "Homebrew package"
+done
+
+exit "$status"

@@ -10,6 +10,7 @@ Custom Fedora-based OS image for Interligent Kommunizieren GmbH, built on Univer
     - **`certs/`**: VPN and TLS certificates.
 - **`./system_files/`**: Static configuration files (e.g., systemd units, presets, tmpfiles) that are layered into the image.
     - **`usr/libexec/ik-os/install-lansweeper`**: `ujust install-lansweeper` downloads Lansweeper's LsAgent into `/opt` and points it at our own Lansweeper server; `ujust remove-lansweeper` removes it. Never bake it into the image, which is public. Not the newer IT Agent: that one needs a Lansweeper cloud site. A version bump changes the version and SHA-256 together (steps in the script); `ik-lansweeper-update.timer` then updates machines that have it installed.
+    - **`usr/libexec/ik-os/lansweeper/rpm`**: Wrapper that only `ls-agent.service` has in its PATH. It adds what LsAgent would miss to the real `rpm -qa` output: the apps unpacked by hand in `build.sh` (add new ones to `unpackaged-apps` there), per-user Flatpaks and Homebrew. Don't port ik-os-next's `dpkg-query` instead: LsAgent then skips `rpm` and loses every RPM package.
 - **`./flatpaks/`**: Manifests for Flatpaks to be installed post-deployment using `ujust install-system-flatpaks`.
 - **`./logos/`**: Branding assets for GDM and Plymouth watermarks.
 - **`./teams-backgrounds/`**: Company Microsoft Teams video backgrounds, served by `ik-teams-backgrounds.service` in place of the Microsoft assets named in `slots.txt`.
